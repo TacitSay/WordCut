@@ -4238,7 +4238,7 @@ def system_models() -> ModelsStatusResponse:
 
     models = [
         ModelStatus(
-            name="whisper",
+            name="语音转写模型",
             loaded=whisper_loaded,
             detail=(
                 f"{_whisper_runtime.get('device', '')}/{_whisper_runtime.get('compute_type', '')}"
@@ -4251,9 +4251,9 @@ def system_models() -> ModelsStatusResponse:
     local = semantic.local_model_status()
     models.append(
         ModelStatus(
-            name=f"semantic:{local['model']}",
+            name="分段向量模型",
             loaded=bool(local["loaded"]),
-            detail=str(local["device"] or ""),
+            detail=str(local["model"] or "未配置"),
             idle_seconds=float(local["idle_seconds"]),
         )
     )
@@ -4262,7 +4262,7 @@ def system_models() -> ModelsStatusResponse:
     summary_state = summarizer.local_summarizer_status()
     models.append(
         ModelStatus(
-            name="summarizer",
+            name="段落标题模型",
             loaded=bool(summary_state["loaded"]),
             detail=("已就绪" if summary_state["available"] else "未下载"),
             idle_seconds=float(summary_state["idle_seconds"]),

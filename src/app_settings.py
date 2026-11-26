@@ -59,8 +59,8 @@ DEFAULT_SETTINGS: Dict[str, Any] = {
         "api_timeout": 60,
         # 段落显示：一句一行 / 分段小标题
         "sentence_per_line": True,
-        # 标题默认开启：没有标题的段落长文很难定位
-        "titles_enabled": True,
+        # 标题默认关闭：生成标题要调模型（耗时/耗额度），先让用户主动开启
+        "titles_enabled": False,
         # 0 = 不限制标题字数
         "title_max_chars": 0,
         # 标题生成后端：auto（API 优先）/ api / local / keyword

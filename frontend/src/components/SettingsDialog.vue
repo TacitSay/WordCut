@@ -82,7 +82,7 @@ const form = ref({
   api_timeout: 60,
   api_key: '',
   sentence_per_line: true,
-  titles_enabled: true,
+  titles_enabled: false,
   title_max_chars: 0,
   title_backend: 'auto',
   summarizer_dir: '',
@@ -136,6 +136,19 @@ function notify(text, type = 'info') {
   messageType.value = type
 }
 
+/** 已保存配置的快照（用于判断"是否有未保存修改"）。 */
+const savedSnapshot = ref('')
+
+/** 当前表单是否与已保存配置不同。 */
+const dirty = computed(() => {
+  if (!savedSnapshot.value) return false
+  try {
+    return JSON.stringify(collect(false)) !== savedSnapshot.value
+  } catch {
+    return false
+  }
+})
+
 /** 加载全部数据。 */
 async function load() {
   loading.value = true
@@ -159,7 +172,7 @@ async function load() {
       api_timeout: Number(data.api_timeout) || 60,
       api_key: '',
       sentence_per_line: data.sentence_per_line !== false,
-      titles_enabled: data.titles_enabled !== false,
+      titles_enabled: Boolean(data.titles_enabled),
       title_max_chars: Number(data.title_max_chars) || 0,
       title_backend: data.title_backend || 'auto',
       summarizer_dir: data.summarizer_dir || '',
@@ -182,6 +195,7 @@ async function load() {
       )
       if (hit) form.value.provider = hit.id
     }
+    savedSnapshot.value = JSON.stringify(collect(false))
     notify('')
   } catch (error) {
     notify(`读取设置失败：${error.message}`, 'error')
@@ -290,6 +304,7 @@ async function save() {
     ])
     apiKeySet.value = Boolean(data.api_key_set)
     form.value.api_key = ''
+    savedSnapshot.value = JSON.stringify(collect(false))
     notify('设置已保存', 'success')
     emit('saved', data)
   } catch (error) {
@@ -389,9 +404,13 @@ async function handleUnload() {
         <span class="active-label">当前生效</span>
         <strong>{{ activeSummary.label }}</strong>
         <span class="active-detail">{{ activeSummary.detail }}</span>
-        <span v-if="!loading" class="active-hint">
-          {{ form.mode === 'api' && !apiKeySet ? '· 尚未配置 Key' : '' }}
-        </span>
+        <!--
+          说明这是"已保存"的配置，而不是"正在编辑但还没保存"的选择，
+          否则用户看左侧切到「AI 接口」会以为已经切过去了。
+        -->
+        <span class="active-saved">（已保存）</span>
+        <span v-if="dirty" class="active-hint">未保存的修改</span>
+        <span v-else-if="form.mode === 'api' && !apiKeySet" class="active-hint">尚未配置 Key</span>
       </div>
 
       <div class="settings-layout">
@@ -433,25 +452,26 @@ async function handleUnload() {
             <p class="dialog-hint">{{ modeDetail }}</p>
 
             <fieldset v-if="form.mode === 'local'" class="field-group">
-              <legend>本地模型</legend>
+              <legend>使用哪个本地模型</legend>
               <p v-if="!usableModels.length" class="dialog-hint warn">
-                还没有可用的本地模型。请把模型文件夹放到 <code>{{ modelsRoot }}</code> 下。
+                还没有可用的本地模型。去「模型」分类查看扫描结果，或把模型文件夹放到
+                <code>{{ modelsRoot }}</code> 下。
               </p>
               <label v-else class="field-row">
-                <span>选择</span>
-                <select v-model="form.summarizer_dir" class="input">
-                  <option value="">（未选择）</option>
-                  <option v-for="m in usableModels" :key="m.path" :value="m.path">
-                    {{ m.name }} · {{ m.size_mb }} MB
-                  </option>
-                </select>
+                <span>模型</span>
+                <div class="field-inline">
+                  <select v-model="form.summarizer_dir" class="input">
+                    <option value="">（未选择）</option>
+                    <option v-for="m in usableModels" :key="m.path" :value="m.path">
+                      {{ m.name }} · {{ m.size_mb }} MB
+                    </option>
+                  </select>
+                  <button class="btn btn-small" type="button" :disabled="Boolean(testing)" @click="testLocal">
+                    {{ testing === 'local' ? '加载中…' : '测试' }}
+                  </button>
+                </div>
               </label>
-              <div class="field-row">
-                <span />
-                <button class="btn btn-small" type="button" :disabled="Boolean(testing)" @click="testLocal">
-                  {{ testing === 'local' ? '加载中…' : '测试本地模型' }}
-                </button>
-              </div>
+              <p class="dialog-hint">下载与删除在「模型」分类里管理。</p>
             </fieldset>
           </template>
 
@@ -533,6 +553,35 @@ async function handleUnload() {
                 <span class="test-ms">{{ Math.round(connResult.elapsed_ms) }}ms</span>
               </span>
             </div>
+
+            <!--
+              段落标题：决定"用什么生成标题"。
+              归属 AI 接口页（不是显示页）——它选的是模型，不是排版。
+            -->
+            <fieldset class="field-group">
+              <legend>段落标题</legend>
+              <label class="check-row">
+                <input v-model="form.titles_enabled" type="checkbox" />
+                <span>
+                  生成段落标题
+                  <small class="check-detail">关闭时不调用任何模型，分段与编辑不受影响</small>
+                </span>
+              </label>
+              <template v-if="form.titles_enabled">
+                <label class="field-row">
+                  <span>来源</span>
+                  <select v-model="form.title_backend" class="input">
+                    <option value="auto">自动（接口优先，失败用本地）</option>
+                    <option value="api">只用 AI 接口</option>
+                    <option value="local">只用本地模型</option>
+                    <option value="keyword">只用关键词（快，但只是一个词）</option>
+                  </select>
+                </label>
+                <p class="dialog-hint">
+                  选「本地模型」需在「分段」分类里已经选中一个可用模型。
+                </p>
+              </template>
+            </fieldset>
           </template>
 
           <!-- ==================== 模型 ==================== -->
@@ -540,6 +589,10 @@ async function handleUnload() {
             <h3 class="settings-title">本地模型</h3>
             <p class="dialog-hint">
               扫描目录：<code>{{ modelsRoot }}</code>
+            </p>
+            <p class="dialog-hint">
+              这里列出磁盘上所有模型。「语音转写」由转写功能使用，「段落标题」由标题生成使用，
+              两者互不影响。
             </p>
 
             <fieldset v-if="deprecatedModels.length" class="field-group deprecated-box">
@@ -595,33 +648,22 @@ async function handleUnload() {
                   <small class="check-detail">段内每句单独成行，阅读更接近逐句稿</small>
                 </span>
               </label>
-              <label class="check-row">
-                <input v-model="form.titles_enabled" type="checkbox" />
-                <span>
-                  段落标题
-                  <small class="check-detail">每段上方显示概括性标题</small>
-                </span>
-              </label>
-              <label v-if="form.titles_enabled" class="field-row">
-                <span>标题来源</span>
-                <select v-model="form.title_backend" class="input">
-                  <option value="auto">自动（接口优先，失败用本地）</option>
-                  <option value="api">只用 AI 接口</option>
-                  <option value="local">只用本地模型</option>
-                  <option value="keyword">只用关键词（快，但只是一个词）</option>
-                </select>
-              </label>
               <label v-if="form.titles_enabled" class="field-row">
                 <span>标题字数</span>
-                <input
-                  v-model.number="form.title_max_chars"
-                  class="input input-small"
-                  type="number"
-                  min="0"
-                  max="60"
-                />
-                <span class="unit">0 = 不限</span>
+                <div class="field-inline">
+                  <input
+                    v-model.number="form.title_max_chars"
+                    class="input input-small"
+                    type="number"
+                    min="0"
+                    max="60"
+                  />
+                  <span class="unit">0 = 不限</span>
+                </div>
               </label>
+              <p v-if="!form.titles_enabled" class="dialog-hint">
+                段落标题当前是关闭的，在「AI 接口」分类里可以开启。
+              </p>
             </fieldset>
             <p class="dialog-hint">保存后点「重新分段」即可生效。</p>
           </template>
@@ -633,15 +675,32 @@ async function handleUnload() {
             <fieldset class="field-group">
               <legend>空闲自动卸载</legend>
               <label class="field-row">
-                <span>转写模型</span>
-                <input v-model.number="memory.whisper_idle_seconds" class="input input-small" type="number" min="0" step="30" />
-                <span class="unit">秒（0 = 不自动）</span>
+                <span>语音转写</span>
+                <div class="field-inline">
+                  <input
+                    v-model.number="memory.whisper_idle_seconds"
+                    class="input input-small"
+                    type="number"
+                    min="0"
+                    step="30"
+                  />
+                  <span class="unit">秒（0 = 不自动）</span>
+                </div>
               </label>
               <label class="field-row">
-                <span>语义模型</span>
-                <input v-model.number="memory.semantic_idle_seconds" class="input input-small" type="number" min="0" step="30" />
-                <span class="unit">秒（0 = 不自动）</span>
+                <span>分段模型</span>
+                <div class="field-inline">
+                  <input
+                    v-model.number="memory.semantic_idle_seconds"
+                    class="input input-small"
+                    type="number"
+                    min="0"
+                    step="30"
+                  />
+                  <span class="unit">秒（0 = 不自动）</span>
+                </div>
               </label>
+              <p class="dialog-hint">空闲检查每 30 秒执行一次；改完保存后立即生效。</p>
             </fieldset>
 
             <fieldset class="field-group">
@@ -654,9 +713,9 @@ async function handleUnload() {
                 <span class="mono">{{ m.name }}</span>
                 <span class="mono">{{ m.loaded ? '已加载' + (m.detail ? `（${m.detail}）` : '') : '未加载' }}</span>
               </div>
-              <div class="field-row">
-                <span />
+              <div class="field-action">
                 <button class="btn" type="button" @click="handleUnload">卸载全部模型</button>
+                <span class="dialog-hint">释放内存与显存，下次用到会重新加载</span>
               </div>
             </fieldset>
           </template>
@@ -789,16 +848,55 @@ async function handleUnload() {
 .mode-name { font-weight: 600; font-size: 13px; }
 .mode-detail { font-size: 11.5px; line-height: 1.55; color: var(--text-dim); }
 
+/*
+ * 字段行：标签定宽 + 内容自适应。
+ *
+ * 早期用了 `88px 1fr auto` 三列，第三列没内容时仍占位，
+ * 把输入框挤窄、还让放进去的按钮被拉满整行。改为两列，
+ * 需要"单位/按钮"时放进内容区的 .field-inline 里。
+ */
 .field-row {
   display: grid;
-  grid-template-columns: 88px 1fr auto;
+  grid-template-columns: 84px minmax(0, 1fr);
   gap: 10px;
   align-items: center;
-  margin: 8px 0;
+  margin: 9px 0;
 }
 
-.field-row > span:first-child { color: var(--text-dim); font-size: 12px; text-align: right; }
-.unit { color: var(--text-dim); font-size: 12px; }
+.field-row > span:first-child {
+  color: var(--text-dim);
+  font-size: 12px;
+  text-align: right;
+  line-height: 1.4;
+}
+
+/* 内容区里横向排布若干元素（输入框 + 单位 + 按钮） */
+.field-inline {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.field-inline > .input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.unit {
+  color: var(--text-dim);
+  font-size: 12px;
+  white-space: nowrap;
+  flex: 0 0 auto;
+}
+
+/* 占满内容区的一行按钮（测试连接、卸载等） */
+.field-action {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
 
 .check-row { display: flex; gap: 8px; align-items: flex-start; padding: 5px 0; cursor: pointer; font-size: 13px; }
 .check-row input { margin-top: 2px; }
@@ -854,3 +952,8 @@ async function handleUnload() {
 .dialog-message.is-error { color: var(--danger); }
 .dialog-message.is-success { color: var(--success); }
 </style>
+
+.active-saved {
+  color: var(--text-faint);
+  font-size: 11.5px;
+}

@@ -247,14 +247,34 @@ _local_state: Dict[str, Any] = {
 }
 
 
+def summarizer_dir_hint() -> str:
+    """本地摘要模型目录的简短名字（用于状态展示）。"""
+    try:
+        section = segment_settings()
+        raw = str(section.get("summarizer_dir") or "").strip()
+        if raw:
+            return Path(raw).name
+    except Exception:  # noqa: BLE001
+        pass
+    try:
+        import summarizer
+
+        return Path(summarizer.SUMMARIZER_DIR).name
+    except Exception:  # noqa: BLE001
+        return "未配置"
+
+
 def local_model_status() -> Dict[str, Any]:
     """本地模型当前状态（不含张量引用，便于直接 JSON 化）。"""
     with _local_lock:
         loaded = _local_state["model"] is not None
+        # 模型名兜底显示"未配置"：默认值已清空，再回退到常量会显示一个
+        # 早已删除的仓库名（用户看到会以为还在用旧模型）。
+        fallback_name = local_model_name() or summarizer_dir_hint()
         return {
             "strategy": "local",
             "loaded": loaded,
-            "model": _local_state["model_name"] or local_model_name(),
+            "model": _local_state["model_name"] or fallback_name,
             "device": _local_state["device"] if loaded else "",
             "idle_seconds": round(time.time() - _local_state["last_used"], 1) if loaded else 0.0,
             "loads": _local_state["loads"],
