@@ -59,6 +59,9 @@ DEFAULT_SETTINGS: Dict[str, Any] = {
         "api_timeout": 60,
         # 段落显示：一句一行 / 分段小标题
         "sentence_per_line": True,
+        # 句子选择模式：开启后单击/拖动按"整句"选中（批量操作）；
+        # 关闭时保持原版的词级拖拽选择（默认）。
+        "sentence_select": False,
         # 标题默认关闭：生成标题要调模型（耗时/耗额度），先让用户主动开启
         "titles_enabled": False,
         # 0 = 不限制标题字数

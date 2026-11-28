@@ -51,6 +51,15 @@ const props = defineProps({
    * 为空时退回"按 segments 渲染"的旧行为（兼容未刷新 Token 的旧数据）。
    */
   sentences: { type: Array, default: () => [] },
+  /**
+   * 句子选择模式：
+   *   true  → 单击/拖动按**整句**选中（批量删除/恢复）
+   *   false → 保持原版的**词级**拖拽选择（默认）
+   *
+   * 两种模式互斥：句子模式会接管 mousedown，否则会同时触发词级选区，
+   * 出现两层高亮打架。
+   */
+  sentenceSelect: { type: Boolean, default: false },
 })
 
 const emit = defineEmits([
@@ -531,6 +540,18 @@ function toggleFollow() {
 }
 
 // 拖拽选区：mousemove / mouseup 挂在 document 上，鼠标移出编辑器也不会丢事件。
+// 关闭句子选择模式时清空选中态，避免界面上残留高亮
+watch(
+  () => props.sentenceSelect,
+  (enabled) => {
+    if (!enabled) {
+      selectedSentences.value = new Set()
+      sentenceDrag = null
+      emitSelectedSentences()
+    }
+  },
+)
+
 onMounted(() => {
   document.addEventListener('mousemove', onDocumentMouseMove)
   document.addEventListener('mouseup', onDocumentMouseUp)
@@ -570,6 +591,8 @@ function isSentenceSelected(index) {
  */
 function beginSentenceDrag(event, sentence) {
   if (props.disabled || event.button !== 0) return
+  // 句子选择模式未开启：不接管事件，仍走原版词级拖拽
+  if (!props.sentenceSelect) return
   sentenceDrag = {
     startIndex: sentence.index,
     startX: event.clientX,
@@ -637,6 +660,8 @@ function emitSelectedSentences() {
  */
 function onSentenceClick(sentence, event) {
   if (props.disabled) return
+  // 未开启句子模式时不处理，避免和词级点击冲突
+  if (!props.sentenceSelect) return
   if (sentenceDrag?.active) return // 刚拖完，不要额外处理
 
   const next = new Set()

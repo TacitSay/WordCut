@@ -1225,7 +1225,7 @@ const segmentNote = ref('')
 /** 模型内存状态。 */
 const modelStatus = ref({ rss_mb: 0, cuda_allocated_mb: 0, models: [] })
 /** 段落显示设置（一句一行 / 分段标题）。 */
-const displaySettings = ref({ sentence_per_line: true, titles_enabled: false })
+const displaySettings = ref({ sentence_per_line: true, titles_enabled: false, sentence_select: false })
 /** 设置对话框是否打开（设置 → 语义分段）。 */
 const settingsOpen = ref(false)
 /** 当前主题：light / dark（默认浅色，见 composables/useTheme.js）。 */
@@ -1247,6 +1247,8 @@ async function loadSegmentStrategies() {
     displaySettings.value = {
       sentence_per_line: settings?.sentence_per_line !== false,
       titles_enabled: Boolean(settings?.titles_enabled),
+      // 句子选择模式默认关闭：保持原版的词级拖拽
+      sentence_select: Boolean(settings?.sentence_select),
     }
   } catch {
     /* 显示设置拿不到就沿用默认 */
@@ -2422,6 +2424,7 @@ onBeforeUnmount(() => {
             :active-index="activeTokenIndex"
             :disabled="transcribing || exporting"
             :sentence-per-line="displaySettings.sentence_per_line"
+            :sentence-select="displaySettings.sentence_select"
             :sentences="sentences"
             @select-sentences="handleSelectSentences"
             @cursor-change="handleCursorChange"

@@ -3575,6 +3575,7 @@ class SegmentSettingsResponse(BaseModel):
     api_timeout: int = Field(60, description="API 超时（秒）")
     api_key_set: bool = Field(False, description="是否已保存 API key（不回传明文）")
     sentence_per_line: bool = Field(True, description="段落内一句一行")
+    sentence_select: bool = Field(False, description="句子选择模式（整句选中）")
     titles_enabled: bool = Field(False, description="是否生成分段小标题")
     title_max_chars: int = Field(0, description="小标题最大字数（0 = 不限）")
     title_backend: str = Field("auto", description="标题后端：auto/api/local/keyword")
@@ -3597,6 +3598,7 @@ class SegmentSettingsPatch(BaseModel):
     api_model: Optional[str] = None
     api_timeout: Optional[int] = None
     sentence_per_line: Optional[bool] = None
+    sentence_select: Optional[bool] = None
     titles_enabled: Optional[bool] = None
     title_max_chars: Optional[int] = None
     title_backend: Optional[str] = None
@@ -3635,6 +3637,7 @@ def _segment_settings_payload() -> SegmentSettingsResponse:
         api_timeout=int(section.get("api_timeout") or 60),
         api_key_set=bool(section.get("api_key_set")),
         sentence_per_line=bool(section.get("sentence_per_line")),
+        sentence_select=bool(section.get("sentence_select")),
         titles_enabled=bool(section.get("titles_enabled")),
         title_max_chars=int(section.get("title_max_chars") or 0),
         title_backend=str(section.get("title_backend") or "auto"),

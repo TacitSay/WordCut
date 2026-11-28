@@ -82,6 +82,7 @@ const form = ref({
   api_timeout: 60,
   api_key: '',
   sentence_per_line: true,
+  sentence_select: false,
   titles_enabled: false,
   title_max_chars: 0,
   title_backend: 'auto',
@@ -172,6 +173,7 @@ async function load() {
       api_timeout: Number(data.api_timeout) || 60,
       api_key: '',
       sentence_per_line: data.sentence_per_line !== false,
+      sentence_select: Boolean(data.sentence_select),
       titles_enabled: Boolean(data.titles_enabled),
       title_max_chars: Number(data.title_max_chars) || 0,
       title_backend: data.title_backend || 'auto',
@@ -280,6 +282,7 @@ function collect(includeKey = true) {
     api_model: form.value.api_model,
     api_timeout: Number(form.value.api_timeout) || 60,
     sentence_per_line: form.value.sentence_per_line,
+    sentence_select: form.value.sentence_select,
     titles_enabled: form.value.titles_enabled,
     title_max_chars: Number(form.value.title_max_chars) || 0,
     title_backend: form.value.title_backend,
@@ -473,6 +476,39 @@ async function handleUnload() {
               </label>
               <p class="dialog-hint">下载与删除在「模型」分类里管理。</p>
             </fieldset>
+
+            <!--
+              段落标题：紧跟在"分段方式"之后。
+              它依赖分段结果（每段一个标题），所以归在这一页最合理。
+            -->
+            <fieldset class="field-group">
+              <legend>段落标题</legend>
+              <label class="check-row">
+                <input v-model="form.titles_enabled" type="checkbox" />
+                <span>
+                  为每段生成概括性标题
+                  <small class="check-detail">
+                    默认关闭。开启后每次分段会调用模型（走 AI 接口或本地模型），
+                    关闭时不影响分段与编辑。
+                  </small>
+                </span>
+              </label>
+              <template v-if="form.titles_enabled">
+                <label class="field-row">
+                  <span>来源</span>
+                  <select v-model="form.title_backend" class="input">
+                    <option value="auto">自动（接口优先，失败用本地）</option>
+                    <option value="api">只用 AI 接口</option>
+                    <option value="local">只用本地模型</option>
+                    <option value="keyword">只用关键词（快，但只是一个词）</option>
+                  </select>
+                </label>
+                <p class="dialog-hint">
+                  选「本地模型」需在上面选中一个可用模型；选「AI 接口」需先在
+                  「AI 接口」分类里配好服务商与 Key。
+                </p>
+              </template>
+            </fieldset>
           </template>
 
           <!-- ==================== AI 接口 ==================== -->
@@ -553,35 +589,6 @@ async function handleUnload() {
                 <span class="test-ms">{{ Math.round(connResult.elapsed_ms) }}ms</span>
               </span>
             </div>
-
-            <!--
-              段落标题：决定"用什么生成标题"。
-              归属 AI 接口页（不是显示页）——它选的是模型，不是排版。
-            -->
-            <fieldset class="field-group">
-              <legend>段落标题</legend>
-              <label class="check-row">
-                <input v-model="form.titles_enabled" type="checkbox" />
-                <span>
-                  生成段落标题
-                  <small class="check-detail">关闭时不调用任何模型，分段与编辑不受影响</small>
-                </span>
-              </label>
-              <template v-if="form.titles_enabled">
-                <label class="field-row">
-                  <span>来源</span>
-                  <select v-model="form.title_backend" class="input">
-                    <option value="auto">自动（接口优先，失败用本地）</option>
-                    <option value="api">只用 AI 接口</option>
-                    <option value="local">只用本地模型</option>
-                    <option value="keyword">只用关键词（快，但只是一个词）</option>
-                  </select>
-                </label>
-                <p class="dialog-hint">
-                  选「本地模型」需在「分段」分类里已经选中一个可用模型。
-                </p>
-              </template>
-            </fieldset>
           </template>
 
           <!-- ==================== 模型 ==================== -->
@@ -646,6 +653,16 @@ async function handleUnload() {
                 <span>
                   一句一行
                   <small class="check-detail">段内每句单独成行，阅读更接近逐句稿</small>
+                </span>
+              </label>
+              <label class="check-row">
+                <input v-model="form.sentence_select" type="checkbox" />
+                <span>
+                  按句子选择和删除
+                  <small class="check-detail">
+                    开启后单击/拖动选中的是**整句**，可批量删除或恢复。
+                    关闭时保持原版：按词拖拽选择、逐词删除。
+                  </small>
                 </span>
               </label>
               <label v-if="form.titles_enabled" class="field-row">
